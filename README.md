@@ -26,7 +26,7 @@ A small, fast command line tool that tells you what a folder or git repository i
 
 ## Install
 
-Requires macOS 13+ and Swift 6.
+Requires macOS 13+ and Swift 6.4 (Xcode 27).
 
 ```bash
 make install          # release build → ~/.local/bin/project-info
