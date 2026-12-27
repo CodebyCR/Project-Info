@@ -53,6 +53,8 @@ public struct ProjectReport: Sendable, Codable {
     public let binaryFiles: Int
     public let git: GitInfo?
     public let history: LineHistory?
+    /// Large files that change often, highest score first. `nil` without git history.
+    public let hotspots: [Hotspot]?
 
     public var totalFiles: Int { languages.reduce(0) { $0 + $1.files } }
     public var totalBytes: Int { languages.reduce(0) { $0 + $1.bytes } }

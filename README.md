@@ -7,6 +7,7 @@ A small, fast command line tool that tells you what a folder or git repository i
 - **Repository:** branch, uncommitted changes, remote, commits, latest tag, last commit, start date, contributors
 - **Growth:** chart of total lines over the whole git history
 - **Largest files:** ranked by lines of code
+- **Hotspots:** large files that change often, a hint at architecture problems
 - **TODO / FIXME / HACK:** counts and locations
 
 ```
@@ -68,9 +69,9 @@ project-info ~/Code/MyApp          # any folder or repository
 | `--by bytes\|lines`    | Base the percentages on file size (default, like GitHub) or on lines of code       |
 | `--include-data`       | Also count JSON, YAML, XML, SQL and Markdown in the percentages                    |
 | `--exclude <name>`     | Skip a directory or file name, can be repeated (`--exclude Generated --exclude Mocks`) |
-| `--top <n>`            | Number of largest files to show (default 5, `0` hides the section)                 |
+| `--top <n>`            | Number of largest files and hotspots to show (default 5, `0` hides both)           |
 | `--todos`              | List all TODO/FIXME/HACK comments instead of the first five                        |
-| `--no-history`         | Skip the growth chart (faster on huge repositories)                                |
+| `--no-history`         | Skip the growth chart and the hotspots (faster on huge repositories)               |
 | `--no-git`             | Don't use git: scan the folder directly, no repository info or history             |
 | `--json`               | Machine-readable output                                                            |
 | `--color / --no-color` | Force colors on or off (default: on in an interactive terminal, honors `NO_COLOR`) |
@@ -94,6 +95,9 @@ project-info --json | jq '.totalLines.code'
 # Language shares as "Swift 93.6%"
 project-info --json | jq -r '.shares[] | "\(.language) \(.share * 100 | floor)%"'
 
+# Hotspots: changes, lines of code and path of the 20 highest ranked files
+project-info --top 20 --json | jq -r '.report.hotspots[]? | "\(.commits)\t\(.codeLines)\t\(.path)"'
+
 # Last commit
 project-info --json | jq -r '.report.git.lastCommit | "\(.hash) \(.subject) (\(.author))"'
 ```
@@ -106,6 +110,7 @@ project-info --json | jq -r '.report.git.lastCommit | "\(.hash) \(.subject) (\(.
 - **Skipped files:** Binary files (NUL byte in the first 8 KB) and files of unknown type (`LICENSE`, `.txt`, ...) are not counted. The footer shows how many were skipped.
 - **Growth:** Computed from `git log --numstat` along the first-parent chain (added minus deleted lines per commit), so no old revisions need to be checked out. It covers recognized source files and is therefore close to, but not always identical with, today's total (e.g. untracked files aren't in the history).
 - **Largest files:** Only programming and markup files are ranked, so JSON snapshots or changelogs don't crowd out real code.
+- **Hotspots:** Ranked by commits × lines of code, so a file ranks high if it is large *and* changes often. Every commit that touched the file counts, also on merged branches and under former names (as far as git detects the rename); merge commits don't. Only programming and markup files that still exist and changed at least once after they were added are ranked. In a shallow clone only the fetched commits count.
 - **TODOs:** Upper case `TODO`, `FIXME` and `HACK` as whole words inside comments of programming and markup files. Markers in single-line string literals are ignored, but text inside multi-line strings that looks like a comment (e.g. test fixtures) can still match.
 - **Remote:** Shown without credentials (`https://user:token@host/...` becomes `host/...`).
 - **Speed:** Files are read and analyzed in parallel on all cores. Git info and history are computed at the same time as the file scan.
@@ -119,6 +124,7 @@ Sources/
     LineCounter.swift        Code / comment / blank classification
     TodoScanner.swift        TODO / FIXME / HACK detection
     Git.swift                Repository info and line history
+    Hotspots.swift           Changes per file and hotspot ranking
     ProjectScanner.swift     File listing and parallel analysis
     ProjectReport.swift      Result model and percentage calculation
   ProjectInfoCLI/          Executable `project-info`
@@ -128,7 +134,25 @@ Sources/
 Tests/Project_InfoTests/   Swift Testing tests
 ```
 
-The library `Project_Info` can be used on its own:
+## Use as a library
+
+The analysis is available as a library for macOS 13+. Add the package to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/CodebyCR/Project-Info.git", from: "1.0.0"),
+],
+targets: [
+    .target(
+        name: "MyApp",
+        dependencies: [
+            .product(name: "Project-Info", package: "Project-Info"),
+        ]
+    ),
+]
+```
+
+The product is called `Project-Info`, the module `Project_Info`:
 
 ```swift
 import Project_Info

@@ -24,7 +24,7 @@ struct ProjectInfoCommand: AsyncParsableCommand {
     @Option(name: .customLong("exclude"), help: "Directory or file name to skip. Can be repeated.")
     var excludedNames: [String] = []
 
-    @Option(help: "Number of largest files to show.")
+    @Option(help: "Number of largest files and hotspots to show.")
     var top = 5
 
     @Flag(help: "List all TODO, FIXME and HACK comments instead of the first five.")
@@ -33,7 +33,7 @@ struct ProjectInfoCommand: AsyncParsableCommand {
     @Flag(name: .customLong("no-git"), help: "Walk the directory instead of using git. Disables repository info and history.")
     var noGit = false
 
-    @Flag(name: .customLong("no-history"), help: "Skip the lines-over-time chart (faster on huge repositories).")
+    @Flag(name: .customLong("no-history"), help: "Skip the lines-over-time chart and the hotspots (faster on huge repositories).")
     var noHistory = false
 
     @Flag(help: "Print the result as JSON.")
@@ -61,6 +61,7 @@ struct ProjectInfoCommand: AsyncParsableCommand {
         scanner.includeHistory = !noHistory
         scanner.excludedNames = Set(excludedNames)
         scanner.largestFileCount = top
+        scanner.hotspotCount = top
         let report = try await scanner.scan()
 
         let kinds: Set<Language.Kind> = includeData ? Set(Language.Kind.allCases) : [.programming, .markup]

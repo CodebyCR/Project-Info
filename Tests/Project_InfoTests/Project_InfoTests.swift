@@ -162,4 +162,63 @@ import Testing
         let history = try #require(report.history)
         #expect(history.points.map(\.lines) == [2, 3])
     }
+    @Test func ranksHotspotsAcrossRenamesAndMerges() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func git(_ arguments: String...) throws {
+            #expect(Git.run(["-c", "user.name=Tester", "-c", "user.email=t@example.com"] + arguments, in: root) != nil)
+        }
+        func commit(_ path: String, lines: Int) throws {
+            let content = (0..<lines).map { "let value\($0) = \($0)\n" }.joined()
+            try content.write(to: root.appending(path: path), atomically: true, encoding: .utf8)
+            try git("add", ".")
+            try git("commit", "-q", "-m", "Change \(path)")
+        }
+        try git("init", "-q", "-b", "main")
+        try commit("old.swift", lines: 10)
+        try commit("old.swift", lines: 11)
+        try commit("gone.swift", lines: 50)
+        try commit("gone.swift", lines: 60)
+        try commit("once.swift", lines: 90)
+        try git("rm", "-q", "gone.swift")
+        try git("mv", "old.swift", "Größe neu.swift")
+        try git("commit", "-q", "-m", "Rename and delete")
+        try git("switch", "-q", "-c", "feature")
+        try commit("Größe neu.swift", lines: 12)
+        try commit("Größe neu.swift", lines: 13)
+        try commit("small.swift", lines: 1)
+        try commit("small.swift", lines: 2)
+        try git("switch", "-q", "main")
+        try git("merge", "-q", "--no-ff", "-m", "Merge", "feature")
+
+        var scanner = ProjectScanner(root: root)
+        let hotspots = try #require(try await scanner.scan().hotspots)
+        #expect(hotspots.map(\.path) == ["Größe neu.swift", "small.swift"])
+        let first = try #require(hotspots.first)
+        // Two commits as old.swift, the rename and two on the merged branch.
+        #expect(first.commits == 5)
+        #expect(first.addedLines == 13)
+        #expect(first.deletedLines == 0)
+        #expect(first.score == 5 * 13)
+
+        scanner.hotspotCount = 1
+        #expect(try await scanner.scan().hotspots?.count == 1)
+        scanner.includeHistory = false
+        #expect(try await scanner.scan().hotspots == nil)
+    }
+
+    @Test func churnKeepsSwappedFilesApart() {
+        // Newest first: a and b swap their names, before that only a was changed.
+        let log = "\u{1}200\0\n0\t0\t\0a.swift\0b.swift\00\t0\t\0b.swift\0a.swift\0"
+            + "\u{1}100\0\n3\t1\ta.swift\0-\t-\tlogo.png\0"
+        let churn = FileChurn.parse(log)
+        #expect(churn["b.swift"]?.commits == 2)
+        #expect(churn["b.swift"]?.addedLines == 3)
+        #expect(churn["b.swift"]?.deletedLines == 1)
+        #expect(churn["b.swift"]?.lastChange == Date(timeIntervalSince1970: 200))
+        #expect(churn["a.swift"]?.commits == 1)
+        #expect(churn["logo.png"]?.commits == 1)
+    }
 }

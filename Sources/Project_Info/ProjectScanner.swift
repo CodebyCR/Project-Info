@@ -11,12 +11,14 @@ public struct ProjectScanner: Sendable {
     /// Use `git ls-files` when the folder is a git repository, so `.gitignore` is respected.
     /// Also enables the repository info and the history.
     public var useGit = true
-    /// Compute lines over time from the git history. Can take a moment on very large repositories.
+    /// Compute lines over time and hotspots from the git history. Can take a moment on very large repositories.
     public var includeHistory = true
     /// Additional directory or file names to skip, matched against every path component.
     public var excludedNames: Set<String> = []
     /// How many entries `ProjectReport.largestFiles` contains. Only programming and markup files are ranked.
     public var largestFileCount = 5
+    /// How many entries `ProjectReport.hotspots` contains. Only programming and markup files are ranked.
+    public var hotspotCount = 5
 
     public init(root: URL) {
         self.root = root.standardizedFileURL
@@ -35,6 +37,7 @@ public struct ProjectScanner: Sendable {
         // Git info and history only need git, so they run alongside the file scan.
         async let gitInfo = useGit ? GitInfo.inspect(root) : nil
         async let history = useGit && includeHistory ? LineHistory.load(root: root, excludedNames: excluded) : nil
+        async let churn = useGit && includeHistory ? FileChurn.load(root: root) : nil
 
         let gitFiles = useGit ? Self.gitFiles(in: root) : nil
         let paths = try (gitFiles ?? walkDirectory()).filter { path in
@@ -64,6 +67,8 @@ public struct ProjectScanner: Sendable {
             }
         }
 
+        let hotspots = await churn.map { Array(Hotspot.rank(files, churn: $0).prefix(hotspotCount)) }
+
         return ProjectReport(
             root: root.path(percentEncoded: false),
             usedGit: gitFiles != nil,
@@ -73,7 +78,8 @@ public struct ProjectScanner: Sendable {
             unrecognizedFiles: unrecognized,
             binaryFiles: binary,
             git: await gitInfo,
-            history: await history
+            history: await history,
+            hotspots: hotspots
         )
     }
 
