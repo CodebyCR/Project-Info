@@ -1,7 +1,7 @@
 import Foundation
 import Project_Info
 
-/// Renders a report as a stack of rounded cards: languages, lines, repository, growth, files and TODOs.
+/// Renders a report as a stack of rounded cards: languages, lines, repository, growth, files, hotspots and TODOs.
 struct TextRenderer {
     let report: ProjectReport
     let shares: [LanguageShare]
@@ -32,6 +32,9 @@ struct TextRenderer {
         }
         if !report.largestFiles.isEmpty {
             out += card("Largest files", largestFilesBody(), subtitle: "by lines of code")
+        }
+        if let hotspots = report.hotspots, !hotspots.isEmpty {
+            out += card("Hotspots", hotspotsBody(hotspots), subtitle: "large files that change often")
         }
         out += card("TODO · FIXME · HACK", todosBody())
         out.append(footer())
@@ -280,6 +283,37 @@ struct TextRenderer {
             return rank + " " + style.dim(directory(of: path)) + fileName(of: path).padded(to: pathWidth - directory(of: path).count)
                 + "  " + (style.fg(file.color, "●") + " " + file.language).padded(to: languageWidth + 2)
                 + "  " + number(file.lines.code).padded(to: countWidth, alignRight: true) + " " + spark
+        }
+    }
+
+    // MARK: - Hotspots
+
+    private func hotspotsBody(_ hotspots: [Hotspot]) -> [String] {
+        let changes = ["Changes"] + hotspots.map { number($0.commits) }
+        let code = ["Code"] + hotspots.map { number($0.codeLines) }
+        let changesWidth = changes.map(\.count).max() ?? 0
+        let codeWidth = code.map(\.count).max() ?? 0
+        // rank(3) + gap(1) + path + gap(2) + changes + gap(2) + code + gap(1) + spark(6)
+        let pathWidth = innerWidth - 3 - 1 - 2 - changesWidth - 2 - codeWidth - 1 - 6
+        let maxScore = max(hotspots.first?.score ?? 1, 1)
+
+        func line(rank: String, path: String, row: Int, spark: String) -> String {
+            rank.padded(to: 3) + " " + path.padded(to: pathWidth)
+                + "  " + changes[row].padded(to: changesWidth, alignRight: true)
+                + "  " + code[row].padded(to: codeWidth, alignRight: true) + " " + spark.padded(to: 6)
+        }
+
+        let header = style.dim(line(rank: "", path: "File", row: 0, spark: ""))
+        return [header] + hotspots.enumerated().map { index, hotspot in
+            let path = hotspot.path.truncatedHead(to: pathWidth)
+            // A tiny inline bar relative to the highest score.
+            let barLength = max(1, Int(Double(hotspot.score) / Double(maxScore) * 6))
+            return line(
+                rank: style.dim("\(index + 1)."),
+                path: style.dim(directory(of: path)) + fileName(of: path),
+                row: index + 1,
+                spark: style.fg(hotspot.color, String(repeating: "▪", count: barLength))
+            )
         }
     }
 
