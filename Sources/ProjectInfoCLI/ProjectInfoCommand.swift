@@ -9,7 +9,7 @@ struct ProjectInfoCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "project-info",
         abstract: "Language breakdown, lines of code, git stats and TODOs of a folder or repository.",
-        version: "1.0.0"
+        version: "1.1.0"
     )
 
     @Argument(help: "Folder or repository to analyze.", completion: .directory)

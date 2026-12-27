@@ -140,7 +140,7 @@ The analysis is available as a library for macOS 13+. Add the package to your `P
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/CodebyCR/Project-Info.git", from: "1.0.0"),
+    .package(url: "https://github.com/CodebyCR/Project-Info.git", from: "1.1.0"),
 ],
 targets: [
     .target(
